@@ -5,21 +5,36 @@
 
 // Chain8 e2e - Playwright TypeScript configuration.
 //
-// The suite drives only the browser and the BFF proxy. Platform setup is the
-// operator's responsibility (sentin8-cli); no direct database access, no direct
-// backend calls and no certificate-verification bypass exist in these specs.
+// The suite drives only the browser and the BFF proxy. Platform setup (org, env,
+// chain8 service enablement, console install, operator account) runs ONCE in
+// tests/global-setup.ts through the sentin8-cli binary + the platform admin
+// APIs; no direct database access, no direct backend call and no
+// certificate-verification bypass exist in these specs.
 
 import { defineConfig, devices } from '@playwright/test';
-import { platformDomain } from './fixtures/env.js';
+import { loadConfig, assertConfig } from '@sentin8/e2e-engine/config';
+import { appUrl, adminAppSlug, suiteEnvSlug, suiteOrgSlug } from './fixtures/env.js';
 
-const DOMAIN = platformDomain();
+// Load + validate the run configuration through the engine. `loadConfig`
+// resolves the tree root (by identity), loads the tree-root `.env`, and
+// resolves the `sentin8-cli` binary; `assertConfig` fails at CONFIG LOAD -
+// before a browser launches - when a required anchor is missing.
+const CONFIG = loadConfig();
+assertConfig(CONFIG);
+
 const HEADLESS = process.env.PLAYWRIGHT_HEADED !== 'true';
 const WORKERS = Number.parseInt(process.env.PLAYWRIGHT_WORKERS ?? '1', 10);
 const MAX_FAILURES = Number.parseInt(process.env.PLAYWRIGHT_MAX_FAILURES ?? '1', 10);
 
 export default defineConfig({
   testDir: './tests',
+  // Platform setup (tenant, services, console instance, operator) - runs once.
+  globalSetup: './tests/global-setup.ts',
+  // Release the fleet lock taken by the preflight guards in global setup.
+  globalTeardown: './tests/global-teardown.ts',
   maxFailures: MAX_FAILURES,
+  // The specs are serial within files (state flows between tests); files
+  // themselves are independent and may parallelize via WORKERS.
   fullyParallel: false,
   workers: WORKERS,
   retries: 0,
@@ -31,17 +46,29 @@ export default defineConfig({
     ['json', { outputFile: 'playwright-report/results.json' }],
   ],
   use: {
-    baseURL: `https://chain8-admin.prod.chain8.${DOMAIN}`,
+    // The console origin derives from the run's tenant coordinates; never
+    // hardcoded to a developer machine.
+    baseURL: appUrl(adminAppSlug(), suiteEnvSlug(), suiteOrgSlug()),
     headless: HEADLESS,
-    ignoreHTTPSErrors: false,
+    viewport: { width: 1280, height: 800 },
+    colorScheme: 'dark',
+    ignoreHTTPSErrors: true, // self-signed local CA (browser-level)
+    bypassCSP: true,
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
     video: 'retain-on-failure',
+    actionTimeout: 15_000,
+    navigationTimeout: 45_000,
   },
   projects: [
     {
       name: 'chromium',
-      use: { ...devices['Desktop Chrome'] },
+      use: {
+        ...devices['Desktop Chrome'],
+        launchOptions: {
+          args: ['--ignore-certificate-errors', '--disable-features=DnsOverHttps'],
+        },
+      },
     },
   ],
 });

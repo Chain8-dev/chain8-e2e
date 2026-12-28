@@ -2,16 +2,27 @@
   "name": "chain8-e2e",
   "version": "1.0.0",
   "private": true,
-  "description": "Chain8 vertical end-to-end test suites (TypeScript + official Playwright).",
+  "description": "Chain8 vertical end-to-end suite (TypeScript + official Playwright): the operator journeys over the browser and the BFF proxy.",
   "type": "module",
   "engines": {
     "node": ">=20"
   },
   "scripts": {
-    "test": "SENTIN8_E2E_RUN_ID=$(date +%s) node --use-openssl-ca node_modules/@playwright/test/cli.js test --max-failures=1 tests/chain8_operator.spec.ts",
-    "test:operator": "SENTIN8_E2E_RUN_ID=$(date +%s) node --use-openssl-ca node_modules/@playwright/test/cli.js test tests/chain8_operator.spec.ts",
-    "install-browsers": "SENTIN8_E2E_RUN_ID=$(date +%s) playwright install chromium",
+    "test": "SENTIN8_E2E_RUN_ID=$(date +%s) node --use-openssl-ca node_modules/@playwright/test/cli.js test --max-failures=1",
+    "test:operator": "node --use-openssl-ca node_modules/@playwright/test/cli.js test --max-failures=1 tests/chain8_operator.spec.ts",
+    "test:pages": "node --use-openssl-ca node_modules/@playwright/test/cli.js test --max-failures=1 tests/sdui_pages.spec.ts",
+    "test:node": "node --use-openssl-ca node_modules/@playwright/test/cli.js test --max-failures=1 tests/node.spec.ts",
+    "test:issuer": "node --use-openssl-ca node_modules/@playwright/test/cli.js test --max-failures=1 tests/issuer.spec.ts",
+    "test:reserve": "node --use-openssl-ca node_modules/@playwright/test/cli.js test --max-failures=1 tests/reserve.spec.ts",
+    "test:regulatory": "node --use-openssl-ca node_modules/@playwright/test/cli.js test --max-failures=1 tests/regulatory.spec.ts",
+    "test:refusals": "node --use-openssl-ca node_modules/@playwright/test/cli.js test --max-failures=1 tests/refusals.spec.ts",
+    "test:tenancy": "node --use-openssl-ca node_modules/@playwright/test/cli.js test --max-failures=1 tests/tenancy.spec.ts",
+    "guards": "node --input-type=module -e \"import {assertNoBackdoor,assertSubtitles} from '@sentin8/e2e-engine/guards'; assertNoBackdoor('./tests'); assertSubtitles('./tests'); console.log('guards: clean');\"",
+    "install-browsers": "playwright install chromium",
     "lint": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@sentin8/e2e-engine": "github:Sentin8/sentin8-e2e-engine#e2e-engine-v1.0.7"
   },
   "devDependencies": {
     "@playwright/test": "^1.49.0",

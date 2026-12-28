@@ -3,35 +3,77 @@
 // SPDX-FileCopyrightText: Copyright Contributors to the Chain8:E2E
 // SPDX-License-Identifier: Apache-2.0
 
-// Tenant-first URL derivation. Every URL comes from the run's org/env
-// coordinates; nothing is hardcoded to a developer machine.
+// fixtures/env.ts - tree-root configuration, delegated to @sentin8/e2e-engine.
+//
+// The engine owns tree-root resolution (by IDENTITY, not module depth), the
+// tree-root `.env` loader, the domain resolver (no fallback literal), and the
+// fleet TLS posture. This module loads the fleet `.env` once at import time and
+// adds only the Chain8 suite's own coordinates: the app slug, the environment
+// slug, and the operator persona the console signs in as.
 
-/** Platform root domain for the run. */
+import { loadTreeEnv, treeRoot as engineTreeRoot, domain as engineDomain } from '@sentin8/e2e-engine/config';
+import { appBffUrl, appUrl as engineAppUrl, orgDomain as engineOrgDomain, serviceUrl as engineServiceUrl } from '@sentin8/e2e-engine/urls';
+
+// Load the fleet `.env` into process.env at import time (idempotent). Every
+// later `platformDomain()` / `treeRoot()` call reads the resolved value.
+loadTreeEnv();
+
+/** The platform root domain the suite (and the fleet) targets. */
 export function platformDomain(): string {
-  return process.env.SENTIN8_DOMAIN ?? 'local.sentin8.dev';
+  return engineDomain();
+}
+
+/** The resolved tree root, as the engine resolved it. */
+export function treeRoot(): string {
+  return engineTreeRoot();
+}
+
+/** The console app slug the suite drives. */
+export function adminAppSlug(): string {
+  return process.env.CHAIN8_E2E_ADMIN_APP?.trim() || 'chain8-admin';
+}
+
+/** The tenant environment slug the suite provisions and drives. */
+export function suiteEnvSlug(): string {
+  return process.env.CHAIN8_E2E_ENV?.trim() || 'prod';
+}
+
+/** The tenant org slug, or the explicit override. */
+export function suiteOrgSlug(): string {
+  return process.env.CHAIN8_E2E_ORG?.trim() || 'chain8e2e';
 }
 
 /** Org domain derived from the org slug or the explicit override. */
-export function orgDomain(orgSlug: string): string {
-  return process.env.CHAIN8_E2E_ORG_DOMAIN ?? `${orgSlug}.${platformDomain()}`;
+export function orgDomain(org: string): string {
+  return process.env.CHAIN8_E2E_ORG_DOMAIN?.trim() || engineOrgDomain(org);
 }
 
 /** App origin for one operator surface. */
 export function appUrl(appSlug: string, envSlug: string, org: string): string {
-  return `https://${appSlug}.${envSlug}.${orgDomain(org)}`;
+  return engineAppUrl(appSlug, envSlug, org);
 }
 
-/** BFF origin for one app instance. */
+/** BFF origin for one app instance (`bff.` prefix, never `bff8.`). */
 export function bffUrl(appSlug: string, envSlug: string, org: string): string {
-  return `https://bff8.${appSlug}.${envSlug}.${orgDomain(org)}`;
+  return appBffUrl(appSlug, envSlug, org);
 }
 
-/** Tenant auth origin. */
+/** Tenant auth origin for the environment. */
 export function authUrl(envSlug: string, org: string): string {
-  return `https://auth.${envSlug}.${orgDomain(org)}`;
+  return engineAppUrl('auth', envSlug, org);
 }
 
-/** Service origin for a chain8 service. */
+/** Service origin for a chain8 service on the tenant domain. */
 export function serviceUrl(service: string, envSlug: string, org: string): string {
   return `https://${service}.${envSlug}.${orgDomain(org)}`;
+}
+
+/** Platform service origin (`https://{service}.ops.sys.{domain}`). */
+export function platformServiceUrl(service: string): string {
+  return engineServiceUrl(service);
+}
+
+/** The platform operator auth host (device-flow sign-in). */
+export function platformAuthUrl(): string {
+  return engineServiceUrl('auth');
 }
