@@ -74,12 +74,17 @@ export class StrictPage {
   /**
    * Declare that a request matching `urlPattern` is EXPECTED to answer with the
    * given status (a negative journey's 4xx refusal).
+   *
+   * The browser also logs a generic `Failed to load resource: ... status of
+   * 400` console line that carries no URL, so the status is matched there too:
+   * the recorder's URL allowlist already ignores the HTTP response, and the
+   * spec's own refusal assertion confirms the status itself.
    */
   expectHttpFailure(urlPattern: RegExp, status?: number): void {
     this.options.allowHttpErrors.push(urlPattern);
-    // The recorder ignores by URL; the spec asserting the refusal confirms the
-    // expected status itself.
-    void status;
+    if (status && status >= 400) {
+      this.options.ignoreConsole.push(`status of ${status}`);
+    }
   }
 
   /**
