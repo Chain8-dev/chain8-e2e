@@ -156,6 +156,10 @@ export async function submitForm(
   // so matching the text alone returned before the redirect landed and the next
   // navigation raced the still-in-flight redirect. Require the hash to move.
   const beforeHash = await page.evaluate(() => window.location.hash);
+  // A form route (`.../new`) redirects to its list route, so the hash MUST
+  // move. A seed form embedded on the list route redirects back to that same
+  // route - there the hash stays put and the painted title is the signal.
+  const routeMustMove = beforeHash.replace(/^#/, '').split('?')[0].endsWith('/new');
   await click(page, submitLabel, false, 15_000);
   logStep(`submitted "${submitLabel}" (${fields.length} field(s))`, 'console');
   const deadline = Date.now() + redirectTimeoutMs;
@@ -167,8 +171,8 @@ export async function submitForm(
       throw new Error(`submit "${submitLabel}" landed on an error page:\n${text.slice(0, 600)}`);
     }
     const hash = await page.evaluate(() => window.location.hash);
-    const moved = hash !== beforeHash && hash.length > 0;
-    if (moved && text.toLowerCase().includes(redirectTitle.toLowerCase())) {
+    const redirected = !routeMustMove || (hash !== beforeHash && hash.length > 0);
+    if (redirected && text.toLowerCase().includes(redirectTitle.toLowerCase())) {
       logStep(`submitted "${submitLabel}" -> ${hash || redirectTitle}`, 'console');
       return;
     }
