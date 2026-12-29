@@ -58,3 +58,15 @@ export function hex32(seed: number): string {
   const chunk = (seed >>> 0).toString(16).padStart(8, '0');
   return `${chunk}`.padEnd(64, '0').slice(0, 64);
 }
+
+/**
+ * A run-scoped UUID for the fields a service parses as `uuid::Uuid`
+ * (for example the issuer's `disclosure_ref`). Derived from the run id and a
+ * salt so two runs, or two fields in one run, never collide while every call
+ * stays deterministic and needs no clock.
+ */
+export function runUuid(salt = 0): string {
+  const digits = (runId() + String(salt)).replace(/\D/g, '') || '0';
+  const hex = digits.padStart(32, '0').slice(-32);
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+}

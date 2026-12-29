@@ -21,7 +21,7 @@ import {
 } from '../fixtures/console.js';
 import { logStep } from '../fixtures/log.js';
 import { PAGE_MANIFEST } from '../fixtures/pages.js';
-import { uniqueInRange, isoDay, dayOrdinal, runIdSuffix } from '../fixtures/testdata.js';
+import { uniqueInRange, isoDay, dayOrdinal, runIdSuffix, runUuid } from '../fixtures/testdata.js';
 
 const REQUESTS = PAGE_MANIFEST[1].pages[1];
 const MINT = PAGE_MANIFEST[1].pages[2];
@@ -155,7 +155,7 @@ test.describe('Chain8:Issuer operator journeys', () => {
           { label: 'Day', value: day },
           { label: 'Limit (minor units)', value: limit },
           { label: 'Reason', value: 'e2e operator limit' },
-          { label: 'Disclosure reference', value: `disclosure-${runIdSuffix()}` },
+          { label: 'Disclosure reference', value: runUuid(3) },
         ],
         'Set limit',
         LIMITS.title,
