@@ -46,11 +46,23 @@ export interface ConsoleRoute {
   card: string;
 }
 
-/** Navigate the console shell to a hash route and let the page fetch. */
+/**
+ * Navigate the console shell to a hash route and let the page fetch.
+ *
+ * Uses `history.replaceState` plus a synthetic `hashchange`, NOT
+ * `window.location.hash = ...`: assigning the hash fires a real
+ * `popstate`/`hashchange` that Flutter's engine also handles
+ * (`WidgetsBindingObserver.didPushRouteInformation` -> `Navigator.pushNamed`),
+ * which pushed a SECOND console shell on top of the first - the two shells
+ * raced their page fetches, and the Navigator's URL report then rewrote the
+ * address bar back to the initial route. The shell's own navigation already
+ * uses `replaceState` for exactly this reason; the synthetic event drives the
+ * shell's `hashchange` listener without informing the engine.
+ */
 export async function gotoRoute(page: Page, route: string, settleMs = 1_200): Promise<void> {
   const target = route.startsWith('/') ? route : `/${route}`;
   await page.evaluate((r: string) => {
-    window.location.hash = `#${r}`;
+    window.history.replaceState(null, '', `#${r}`);
     window.dispatchEvent(new Event('hashchange'));
   }, target);
   await waitForSemantics(page, 15_000).catch(() => undefined);
@@ -97,8 +109,10 @@ export async function expectPagePaints(
     await page.waitForTimeout(400);
   }
   if (!painted) {
+    const hash = await page.evaluate(() => window.location.hash).catch(() => '');
     throw new Error(
-      `${spec.route} never showed its title "${spec.title}".\nPage text was:\n${text.slice(0, 600)}`,
+      `${spec.route} never showed its title "${spec.title}" (shell hash: ${hash || 'none'}).\n` +
+        `Page text was:\n${text.slice(0, 600)}`,
     );
   }
   // The card heading follows the title paint; allow it a little longer.

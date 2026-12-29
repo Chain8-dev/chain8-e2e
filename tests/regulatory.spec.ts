@@ -21,6 +21,7 @@ import {
   visibleText,
 } from '../fixtures/console.js';
 import { logStep } from '../fixtures/log.js';
+import { click } from '@sentin8/e2e-engine/flutter';
 import { PAGE_MANIFEST } from '../fixtures/pages.js';
 import { uniqueInRange, isoDay, runIdSuffix } from '../fixtures/testdata.js';
 
@@ -194,16 +195,15 @@ test.describe('Chain8:Regulatory operator journeys', () => {
       await expectPagePaints(page, POLICY_NEW);
 
       // The Policy kind select publishes its option list; pick the governance
-      // option (click the select, then the option).
-      await page.getByRole('button', { name: 'Policy kind', exact: false }).first().click().catch(() => undefined);
-      await page.waitForTimeout(300);
-      await page
-        .getByRole('option')
-        .or(page.getByText('Governance', { exact: false }))
-        .first()
-        .click()
-        .catch(() => undefined);
-      await page.waitForTimeout(300);
+      // option. The console is a Flutter canvas, so the engine's semantics
+      // click helper (which finds the label point and clicks it) is used for
+      // both the select and its menu item - an ARIA role click on the opened
+      // menu's overlay does not land on the item and leaves the menu covering
+      // the form.
+      await click(page, 'Policy kind', false, 15_000);
+      await page.waitForTimeout(400);
+      await click(page, 'Governance', false, 15_000);
+      await page.waitForTimeout(400);
 
       await submitForm(
         page,
