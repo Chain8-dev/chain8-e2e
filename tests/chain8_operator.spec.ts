@@ -12,6 +12,7 @@
 
 import { test, expect } from '../fixtures/strict.js';
 import { gotoRoute, expectPagePaints, visibleText } from '../fixtures/console.js';
+import { click } from '@sentin8/e2e-engine/flutter';
 import { logStep } from '../fixtures/log.js';
 import { PAGE_MANIFEST } from '../fixtures/pages.js';
 
@@ -113,6 +114,58 @@ test.describe('Chain8 operator journeys', () => {
         `foreign tenant origin ${foreign} must not serve content (status ${status})`,
       ).toBe(true);
       await context.close();
+    },
+  );
+  test(
+    'the operator signs out and the console returns to the staff sign-in page',
+    {
+      annotation: {
+        type: 'subtitle',
+        description:
+          'An operator leaves a shared workstation by signing out. If the console kept the ' +
+          'session after Sign Out - or left the operator pages reachable - the next person at ' +
+          'the browser would act with the previous operator authority over issuance, reserve ' +
+          'and regulatory records.',
+      },
+    },
+    async ({ operator }) => {
+      const page = operator.page;
+
+      // The console is signed in and showing an operator surface first.
+      await gotoRoute(page, PAGE_MANIFEST[0].pages[0].route, 1_500);
+      await expectPagePaints(page, PAGE_MANIFEST[0].pages[0]);
+
+      // Sign out from the sidebar user menu.
+      await click(page, ['Sign Out', 'Sign out'], false, 15_000);
+      await page.waitForTimeout(1_500);
+
+      // The console returns to the staff sign-in landing page.
+      const deadline = Date.now() + 20_000;
+      let text = '';
+      let signedOut = false;
+      while (Date.now() < deadline) {
+        text = await visibleText(page);
+        if (/staff access only|staff sign in/i.test(text)) {
+          signedOut = true;
+          break;
+        }
+        await page.waitForTimeout(400);
+      }
+      expect(
+        signedOut,
+        `Sign Out must return the console to the staff sign-in page, got:\n${text.slice(0, 400)}`,
+      ).toBe(true);
+
+      // The BFF session is gone: the session endpoint reports no live session.
+      const res = await page.request.get(`${operator.bff}/auth/session`, {
+        failOnStatusCode: false,
+      });
+      const body = await res.json().catch(() => ({}));
+      const hasSession = Boolean(
+        (body as { user?: unknown }).user ?? (body as { authenticated?: boolean }).authenticated,
+      );
+      expect(hasSession, 'the BFF session must be terminated after Sign Out').toBe(false);
+      logStep('operator signed out; console returned to staff sign-in', 'operator');
     },
   );
 });

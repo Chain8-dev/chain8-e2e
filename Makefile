@@ -8,7 +8,7 @@
 
 SHELL := /bin/bash
 
-.PHONY: help install lint guards test operator pages node issuer reserve regulatory refusals tenancy report clean
+.PHONY: help install lint guards test operator pages contract node issuer reserve regulatory refusals tenancy report clean
 
 help: ## Show this help
         @echo "chain8-e2e (Playwright e2e)"
@@ -32,6 +32,9 @@ operator: ## Run the operator console journeys
 
 pages: ## Run the SDUI page coverage walk
         @npm run test:pages
+
+contract: ## Assert the page manifest matches the service-published definitions
+        @npm run test:contract
 
 node: ## Run the node operator journeys
         @npm run test:node

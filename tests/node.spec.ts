@@ -326,4 +326,62 @@ test.describe('Chain8:Node operator journeys', () => {
       logStep(`retired asset ${assetId} and a re-activate was refused`, 'node');
     },
   );
+  test(
+    'the node overview counters reflect the actions the operator just took',
+    {
+      annotation: {
+        type: 'subtitle',
+        description:
+          'The node overview is the operator first read of chain state: operations recorded ' +
+          'and still pending, blocks committed, active validators. If the counters drift from ' +
+          'what the operator just did, the overview stops being a trustworthy read and an ' +
+          'operator cannot tell what the chain still has to process.',
+      },
+    },
+    async ({ operator }) => {
+      const page = operator.page;
+      const node = proxyApi(operator, 'chain8-node');
+
+      // Record an operation so the overview has something to count.
+      const before = await node.get<Array<{ metric: string; value: number }>>(
+        '/v1/admin/overview',
+      );
+      expect(before.ok, 'the overview answers through the app BFF').toBe(true);
+      const beforeOps = before.body.find((m) => m.metric === 'Operations')?.value ?? 0;
+      const beforePending =
+        before.body.find((m) => m.metric === 'Pending operations')?.value ?? 0;
+
+      const accepted = await node.post('/v1/admin/operations', {
+        kind: `overview-${runIdSuffix()}`,
+        asset_id: 1,
+        actor_id: 9001,
+        sequence: 1,
+      });
+      expect(accepted.ok, 'the operation intake accepts a submitted operation').toBe(true);
+
+      const after = await node.get<Array<{ metric: string; value: number }>>(
+        '/v1/admin/overview',
+      );
+      const afterOps = after.body.find((m) => m.metric === 'Operations')?.value ?? 0;
+      const afterPending =
+        after.body.find((m) => m.metric === 'Pending operations')?.value ?? 0;
+      expect(afterOps, 'the recorded operation is counted in the overview').toBeGreaterThan(
+        beforeOps,
+      );
+      expect(
+        afterPending,
+        'the operation starts pending so the pending counter advances too',
+      ).toBeGreaterThan(beforePending);
+
+      // The overview page paints the counters, not an error.
+      await gotoRoute(page, PAGE_MANIFEST[0].pages[0].route, 1_500);
+      await expectPagePaints(page, PAGE_MANIFEST[0].pages[0]);
+      const text = await visibleText(page);
+      expect(
+        text.toLowerCase().includes('operations'),
+        'the overview page renders the operation counters',
+      ).toBe(true);
+      logStep(`node overview counted ${afterOps} operations (pending ${afterPending})`, 'node');
+    },
+  );
 });

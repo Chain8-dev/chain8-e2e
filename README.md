@@ -97,15 +97,16 @@ teardown.
 
 Run through the Makefile: `make install`, `make lint`, `make test` (or a single
 surface via `make node`, `make issuer`, `make reserve`, `make regulatory`,
-`make pages`, `make refusals`, `make tenancy`). The suite requires a running
+`make pages`, `make contract`, `make refusals`, `make tenancy`). The suite requires a running
 Chain8 fleet and the platform CLI; the tenant is provisioned by global setup.
 
 | Suite | File | Coverage |
 |---|---|---|
-| Operator | `tests/chain8_operator.spec.ts` | console bootstrap through the tenant BFF, the session scope check, the node asset surface, the tenant isolation canary |
+| Operator | `tests/chain8_operator.spec.ts` | console bootstrap through the tenant BFF, the session scope check, the node asset surface, sign-out, the tenant isolation canary |
 | SDUI pages | `tests/sdui_pages.spec.ts` | every published page of all four services paints its title and card without an error state; the console settings page reports the tenant and signing boundary |
-| Node | `tests/node.spec.ts` | asset-profile seed, second-asset registration, status transitions, operation intake, duplicate-asset refusal, retired-asset refusal |
-| Issuer | `tests/issuer.spec.ts` | mint and redemption intake, daily limit, claim dispatch/reconcile/unpaid, over-gross fee refusal, malformed-day refusal |
+| SDUI contract | `tests/sdui_contract.spec.ts` | every manifest page resolves to a service-published definition with the manifest title; an unknown page route is refused 404; every page-level action target resolves within its own service |
+| Node | `tests/node.spec.ts` | asset-profile seed, second-asset registration, status transitions, operation intake, overview counters, duplicate-asset refusal, retired-asset refusal |
+| Issuer | `tests/issuer.spec.ts` | mint and redemption intake, daily limit, funding verification, claim dispatch/reconcile/unpaid, over-gross fee refusal, malformed-day refusal |
 | Reserve | `tests/reserve.spec.ts` | reserve-class seed, pinned close and covered valuation, breached valuation, duplicate-version refusal, custodian attestation |
 | Regulatory | `tests/regulatory.spec.ts` | jurisdiction registry seed, incident/change/complaint, policy publication, retention hold and release, filing generate and submit, settings posture |
 | Refusals | `tests/refusals.spec.ts` | unauthenticated proxy read, CSRF-less mutation, unknown SDUI page paints an error |

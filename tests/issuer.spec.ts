@@ -29,6 +29,7 @@ const REDEEM = PAGE_MANIFEST[1].pages[3];
 const CLAIMS = PAGE_MANIFEST[1].pages[4];
 const LIMITS = PAGE_MANIFEST[1].pages[6];
 const SET_LIMIT = PAGE_MANIFEST[1].pages[7];
+const FUNDING = PAGE_MANIFEST[1].pages[5];
 
 test.describe('Chain8:Issuer operator journeys', () => {
   test.describe.configure({ mode: 'serial' });
@@ -335,6 +336,59 @@ test.describe('Chain8:Issuer operator journeys', () => {
       );
       expect(text, 'the refusal names the malformed day').toMatch(/day|date|YYY/i);
       logStep('malformed daily-limit day refused as expected', 'issuer');
+    },
+  );
+  test(
+    'a verified fiat funding record is listed and is the precondition for a mint',
+    {
+      annotation: {
+        type: 'subtitle',
+        description:
+          'A mint needs a verified fiat funding posting: the funding record binds the bank ' +
+          'posting reference to the asset. If the operator cannot see the verified funding ' +
+          'reference on the funding page, an issuer cannot evidence that the cash backing a ' +
+          'mint actually arrived.',
+      },
+    },
+    async ({ operator }) => {
+      const page = operator.page;
+      const issuer = proxyApi(operator, 'chain8-issuer');
+      const reference = uniqueInRange(1, 500000, 41);
+
+      // Arrange the funding record at the protocol boundary: the issuer verifies
+      // a bank posting reference for the asset. This rides the app's own BFF
+      // transport - not a direct backend call.
+      const recorded = await issuer.post<{ funding_id?: string; status?: string }>(
+        '/v1/funding',
+        {
+          funding_id: '00000000-0000-0000-0000-000000000000',
+          asset_id: 1,
+          reference,
+          posting_id: null,
+          status: 'verified',
+        },
+      );
+      expect(recorded.ok, `verifying funding reference ${reference}`).toBe(true);
+      expect(recorded.body.status, 'the recorded funding reference is verified').toBe(
+        'verified',
+      );
+
+      // The funding page lists the verified reference.
+      await gotoRoute(page, FUNDING.route, 1_500);
+      await expectPagePaints(page, FUNDING);
+      await expectInView(page, String(reference));
+
+      const funding = await issuer.get<Array<{ reference: number; status: string }>>(
+        '/v1/admin/funding',
+      );
+      expect(funding.ok, 'the funding list answers through the app BFF').toBe(true);
+      expect(
+        funding.body.some(
+          (f) => Number(f.reference) === reference && f.status === 'verified',
+        ),
+        `the verified funding reference ${reference} is listed`,
+      ).toBe(true);
+      logStep(`verified funding reference ${reference} listed on the funding page`, 'issuer');
     },
   );
 });
