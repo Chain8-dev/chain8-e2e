@@ -23,7 +23,7 @@
     "lint": "tsc --noEmit"
   },
   "dependencies": {
-    "@sentin8/e2e-engine": "github:Sentin8/sentin8-e2e-engine#e2e-engine-v1.0.7"
+    "@sentin8/e2e-engine": "github:Sentin8/sentin8-e2e-engine#e2e-engine-v1.0.8"
   },
   "devDependencies": {
     "@playwright/test": "^1.49.0",
