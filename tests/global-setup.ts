@@ -204,23 +204,32 @@ export async function globalSetup(): Promise<void> {
   }, envId);
   assertCliOk(install, 'globalSetup: install Chain8:Admin console');
 
-  // Resolve the instance id (the app-id the F-A gate looks up) and its OAuth
-  // client via sys's auth-mode API - the setup response is a redirect envelope
-  // with no instance id.
+  // Resolve the instance id (the app-id the F-A gate looks up) from the env's
+  // own instance list. The setup response is a redirect envelope with no
+  // instance id, and sys's `GET /v1/app-instance/auth-mode` is an M2M-only
+  // cross-tenant surface (`require_m2m_cross_tenant`) that refuses a user
+  // token with 403. The app service's admin data endpoint answers under the
+  // caller's env context with the same `id` the F-A gate's
+  // `sentin8:app:{instance_id}` group is keyed on.
   const adminAppHostname = `${appSlug}.${envSlug}.${tenantDomain}`;
-  const authMode = await cliCall(
-    'sys',
+  const instances = await cliCall(
+    'app',
     'GET',
-    `/v1/app-instance/auth-mode?hostname=${encodeURIComponent(adminAppHostname)}`,
+    '/v1/admin/instances',
+    undefined,
+    envId,
   );
-  assertCliOk(authMode, 'globalSetup: auth-mode lookup for the console instance');
-  const authModeBody = authMode.json as { application_id?: string } | undefined;
-  const instanceId = (authModeBody?.application_id ?? '').toString();
-  if (!instanceId) {
+  assertCliOk(instances, 'globalSetup: list app instances for the console');
+  const instanceRows =
+    (instances.json as Array<{ id: string; domain: string }> | undefined) ?? [];
+  const instanceRow = instanceRows.find((row) => row.domain === adminAppHostname);
+  if (!instanceRow) {
     throw new Error(
-      `globalSetup: console instance has no application_id (${JSON.stringify(authMode.json).slice(0, 300)})`,
+      `globalSetup: console instance ${adminAppHostname} not in the env instance list (` +
+        `${instanceRows.map((row) => row.domain).join(', ')})`,
     );
   }
+  const instanceId = instanceRow.id;
   const adminBffHostname = new URL(bffUrl(appSlug, envSlug, orgSlug)).host;
   logStep(`[setup] console instance: ${adminAppHostname} (id ${instanceId})`);
 

@@ -77,7 +77,7 @@ sequenceDiagram
     S->>SYS: enable chain8:node, chain8:issuer, chain8:reserve, chain8:regulatory
     S->>AUTH: add operator to sentin8:env:admins
     S->>APP: list store listings, install chain8-admin (auth_url = tenant Auth)
-    S->>SYS: auth-mode lookup (application_id of the console instance)
+    S->>APP: list env instances (match the console hostname, read the instance id)
     S->>AUTH: create staff operator, add to sentin8:app:{instance_id}
     S->>S: write .tmp/test-meta.json, warm tenant TLS leaves
 ```
