@@ -78,13 +78,19 @@ export async function expectPagePaints(
   let text = '';
   let painted = false;
   while (Date.now() < deadline) {
+    // The title alone is not proof: a service section's label is also rendered
+    // in the sidebar (`Assets`, `Incidents`, `Reserves`). Require the shell's
+    // hash to be at this route as well, so a stale page that merely shares a
+    // word with the sidebar is never reported as painted.
+    const hash = await page.evaluate(() => window.location.hash).catch(() => '');
+    const atRoute = hash.replace(/^#/, '').split('?')[0] === spec.route;
     text = await visibleText(page);
     if (BROKEN_PAGE_RE.test(text)) {
       throw new Error(
         `${spec.route} rendered an error instead of the page:\n${text.slice(0, 600)}`,
       );
     }
-    if (text.toLowerCase().includes(spec.title.toLowerCase())) {
+    if (atRoute && text.toLowerCase().includes(spec.title.toLowerCase())) {
       painted = true;
       break;
     }
@@ -144,6 +150,12 @@ export async function submitForm(
   for (const field of fields) {
     await fillField(page, field.label, field.value);
   }
+  // Record the hash BEFORE the click: a successful submit answers with an SDUI
+  // redirect and the console then navigates to the list route. The list title
+  // is not proof by itself - a service section's label is also in the sidebar,
+  // so matching the text alone returned before the redirect landed and the next
+  // navigation raced the still-in-flight redirect. Require the hash to move.
+  const beforeHash = await page.evaluate(() => window.location.hash);
   await click(page, submitLabel, false, 15_000);
   logStep(`submitted "${submitLabel}" (${fields.length} field(s))`, 'console');
   const deadline = Date.now() + redirectTimeoutMs;
@@ -154,9 +166,9 @@ export async function submitForm(
     if (BROKEN_PAGE_RE.test(text)) {
       throw new Error(`submit "${submitLabel}" landed on an error page:\n${text.slice(0, 600)}`);
     }
-    if (text.toLowerCase().includes(redirectTitle.toLowerCase())) {
-      // Confirm the service redirected instead of merely still showing the form.
-      const hash = await page.evaluate(() => window.location.hash);
+    const hash = await page.evaluate(() => window.location.hash);
+    const moved = hash !== beforeHash && hash.length > 0;
+    if (moved && text.toLowerCase().includes(redirectTitle.toLowerCase())) {
       logStep(`submitted "${submitLabel}" -> ${hash || redirectTitle}`, 'console');
       return;
     }
