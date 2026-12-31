@@ -334,4 +334,107 @@ test.describe('Chain8:Reserve operator journeys', () => {
       logStep(`attestation day ${day} recorded with credential reference`, 'reserve');
     },
   );
+
+  test(
+    'a pinned close carries the backing basis and the verdict reads the declared per-unit value',
+    {
+      annotation: {
+        type: 'subtitle',
+        description:
+          'The required reserve is supply times the per-unit value on the asset backing basis, ' +
+          'not a hardcoded par. A close pinned with basis nav and a per-unit value of 3 must ' +
+          'breach at supply*3 minus a small reserve and cover at supply*3. If the basis is ' +
+          'dropped, every asset type is valued as a stablecoin and the backing test lies.',
+      },
+    },
+    async ({ operator }) => {
+      const page = operator.page;
+      const reserve = proxyApi(operator, 'chain8-reserve');
+      const day = dayOrdinal(4);
+      const suffix = runIdSuffix();
+      const supply = 400 + (suffix % 100);
+      const nav = 3;
+      const required = supply * nav;
+
+      await gotoRoute(page, CLASSES.route, 1_500);
+      await expectPagePaints(page, CLASSES);
+
+      // Pin a close with the nav backing basis and the pinned per-unit NAV.
+      const pinned = await reserve.post<unknown>('/v1/closes', {
+        asset_id: 1,
+        day,
+        cutoff: day * 86_400,
+        currency: 'CAD',
+        account_id: uniqueInRange(1, 5000, 26),
+        height: 80 + (suffix % 50),
+        state_root: hex32(day + 9),
+        supply,
+        par: nav,
+        basis: 'nav',
+        reserved: 0,
+      });
+      expect(pinned.ok, `pinning the nav close for day ${day}`).toBe(true);
+
+      const closes = await reserve.get<
+        Array<{ day: string | number; backing_basis: string; par: number }>
+      >('/v1/admin/closes');
+      const closeRow = closes.body.find((c) => Number(c.day) === day);
+      expect(closeRow, `the close for day ${day} is listed`).toBeTruthy();
+      expect(closeRow?.backing_basis, 'the pinned close carries the declared basis').toBe('nav');
+      expect(Number(closeRow?.par), 'the pinned per-unit value is the NAV').toBe(nav);
+
+      // A valuation of required - 1 breaches (reserve below supply * NAV).
+      await gotoRoute(page, VALUATION_NEW.route, 1_500);
+      await expectPagePaints(page, VALUATION_NEW);
+      await submitForm(
+        page,
+        [
+          { label: 'Asset id', value: '1' },
+          { label: 'Day ordinal', value: String(day) },
+          { label: 'Version', value: '1' },
+          { label: 'Evidence identity', value: String(uniqueInRange(1, 9000, 27)) },
+          { label: 'Positions', value: `${uniqueInRange(1, 9000, 28)},1,${required - 1}` },
+        ],
+        'Record valuation',
+        VALUATIONS.title,
+      );
+      await expectPagePaints(page, VALUATIONS);
+
+      const valuations = await reserve.get<
+        Array<{ day: string | number; version: number; verdict: string; shortfall: number | null }>
+      >('/v1/admin/valuations');
+      const breached = valuations.body.find(
+        (v) => Number(v.day) === day && Number(v.version) === 1,
+      );
+      expect(breached?.verdict, 'a reserve below supply*NAV is breached').toBe('breached');
+      expect(
+        Number(breached?.shortfall),
+        'the shortfall is the supply*NAV requirement minus the reserve',
+      ).toBe(1);
+
+      // A second evidence version at exactly required covers.
+      await gotoRoute(page, VALUATION_NEW.route, 1_500);
+      await expectPagePaints(page, VALUATION_NEW);
+      await submitForm(
+        page,
+        [
+          { label: 'Asset id', value: '1' },
+          { label: 'Day ordinal', value: String(day) },
+          { label: 'Version', value: '2' },
+          { label: 'Evidence identity', value: String(uniqueInRange(1, 9000, 29)) },
+          { label: 'Positions', value: `${uniqueInRange(1, 9000, 30)},1,${required}` },
+        ],
+        'Record valuation',
+        VALUATIONS.title,
+      );
+      await expectPagePaints(page, VALUATIONS);
+
+      const after = await reserve.get<
+        Array<{ day: string | number; version: number; verdict: string }>
+      >('/v1/admin/valuations');
+      const covered = after.body.find((v) => Number(v.day) === day && Number(v.version) === 2);
+      expect(covered?.verdict, 'a reserve at supply*NAV covers').toBe('covered');
+      logStep(`nav close day ${day}: required ${required}, breached then covered`, 'reserve');
+    },
+  );
 });

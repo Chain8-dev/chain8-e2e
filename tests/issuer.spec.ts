@@ -304,6 +304,60 @@ test.describe('Chain8:Issuer operator journeys', () => {
   );
 
   test(
+    'a claim projection carries the redemption basis and refuses an undeclared one',
+    {
+      annotation: {
+        type: 'subtitle',
+        description:
+          'The gross a holder is paid is denominated in the asset redemption basis, not a ' +
+          'hardcoded par. A projection that names an undeclared basis is refused at the ' +
+          'issuer, and a claim projected with basis nav carries that basis for the payout leg.',
+      },
+    },
+    async ({ operator, strict }) => {
+      const issuer = proxyApi(operator, 'chain8-issuer');
+
+      // An undeclared basis is a 400 at the claim boundary.
+      strict.expectHttpFailure(/\/v1\/claims$/, 400);
+      const refusedClaim = uniqueInRange(400000, 900000, 31);
+      const refused = await issuer.post<unknown>('/v1/claims', {
+        claim_id: refusedClaim,
+        asset_id: 1,
+        holder_id: uniqueInRange(1, 5000, 32),
+        minor: 100,
+        fee: 1,
+        currency: 'CAD',
+        payout_basis: 'spot',
+        payout_ref: uniqueInRange(1, 500000, 33),
+        due_day: isoDay(4),
+      });
+      expect(refused.status, 'an undeclared payout basis is refused').toBe(400);
+
+      // A projected claim with the nav basis carries it on the read view.
+      const claimId = uniqueInRange(400000, 900000, 34);
+      const projected = await issuer.post<{ payout_basis?: string; phase?: string }>('/v1/claims', {
+        claim_id: claimId,
+        asset_id: 1,
+        holder_id: uniqueInRange(1, 5000, 35),
+        minor: 300,
+        fee: 1,
+        currency: 'CAD',
+        payout_basis: 'nav',
+        payout_ref: uniqueInRange(1, 500000, 36),
+        due_day: isoDay(4),
+      });
+      expect(projected.ok, `projecting nav claim ${claimId}`).toBe(true);
+
+      const claim = await issuer.get<{ payout_basis: string; phase: string }>(
+        `/v1/claims/${claimId}`,
+      );
+      expect(claim.body.payout_basis, 'the claim carries its redemption basis').toBe('nav');
+      expect(claim.body.phase, 'the claim is ready for dispatch').toBe('ready');
+      logStep(`nav claim ${claimId} carries its payout basis`, 'issuer');
+    },
+  );
+
+  test(
     'the operator cannot set a daily limit for a malformed day',
     {
       annotation: {

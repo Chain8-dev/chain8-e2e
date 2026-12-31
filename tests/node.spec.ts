@@ -20,6 +20,7 @@ import {
   rowAction,
   expectInView,
   visibleText,
+  selectField,
 } from '../fixtures/console.js';
 import { logStep } from '../fixtures/log.js';
 import { PAGE_MANIFEST } from '../fixtures/pages.js';
@@ -135,6 +136,82 @@ test.describe('Chain8:Node operator journeys', () => {
       );
       expect(row?.decimals, 'the stablecoin type is a whole-unit denomination').toBe(0);
       logStep(`registered asset ${code} (id ${assetId})`, 'node');
+    },
+  );
+
+  test(
+    'the operator registers a commodity asset by choosing its type and basis in the console',
+    {
+      annotation: {
+        type: 'subtitle',
+        description:
+          'An asset type is a rule row the mechanism reads, not a code path: the ' +
+          'console publishes the type and its backing, redemption and mint-evidence ' +
+          'selects, and the row the operator registers carries the chosen rule. If the ' +
+          'selects or the type rule are not wired, an asset class beyond a stablecoin ' +
+          'cannot be onboarded without shipping code.',
+      },
+    },
+    async ({ operator }) => {
+      const page = operator.page;
+      const suffix = runIdSuffix();
+      const assetId = String(600 + (suffix % 90));
+      const code = `CM${suffix.toString().slice(-4)}`;
+
+      await gotoRoute(page, REGISTER.route, 1_500);
+      await expectPagePaints(page, REGISTER);
+
+      // Choose the commodity type and its declared bases from the selects the
+      // service publishes. The console is a Flutter canvas, so the engine's
+      // semantics click opens each dropdown and clicks its option label.
+      await selectField(page, 'Asset type', 'Commodity');
+      await selectField(page, 'Backing basis', 'Quantity');
+      await selectField(page, 'Redemption basis', 'In kind');
+      await selectField(page, 'Mint evidence', 'Custody attestation');
+
+      await submitForm(
+        page,
+        [
+          { label: 'Asset id', value: assetId },
+          { label: 'Asset code', value: code },
+          { label: 'Reference currency', value: 'XAU' },
+          { label: 'Par value', value: '1' },
+          { label: 'Decimals', value: '6' },
+          { label: 'Fee cap (bps)', value: '25' },
+          { label: 'Issuer authority', value: '3' },
+          { label: 'Reserve authority', value: '4' },
+          { label: 'Rule version', value: '1' },
+        ],
+        'Register asset',
+        ASSETS.title,
+      );
+      await expectPagePaints(page, ASSETS);
+      await expectInView(page, code);
+
+      const node = proxyApi(operator, 'chain8-node');
+      const assets = await node.get<
+        Array<{
+          asset_id: number;
+          code: string;
+          asset_type: string;
+          backing_basis: string;
+          redemption_basis: string;
+          mint_evidence: string;
+          decimals: number;
+          income_allowed: boolean;
+        }>
+      >('/v1/admin/assets');
+      const row = assets.body.find((a) => a.code === code);
+      expect(row, `the registered commodity ${code} is in the registry`).toBeTruthy();
+      expect(row?.asset_type, 'the row carries the chosen type').toBe('commodity');
+      expect(row?.backing_basis, 'a commodity backs on quantity at spot').toBe('quantity');
+      expect(row?.redemption_basis, 'a commodity redeems in kind').toBe('in_kind');
+      expect(row?.mint_evidence, 'a commodity mints on a custody attestation').toBe(
+        'custody_attestation',
+      );
+      expect(row?.income_allowed, 'a commodity carries no income class').toBe(false);
+      expect(row?.decimals, 'the chosen denomination is stored').toBe(6);
+      logStep(`registered commodity ${code} (id ${assetId}) with its type rule`, 'node');
     },
   );
 

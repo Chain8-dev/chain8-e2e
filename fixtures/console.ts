@@ -136,8 +136,84 @@ export interface ConsoleField {
   value: string;
 }
 
+/**
+ * Scroll a labelled control into the viewport.
+ *
+ * The engine's `click` reads the semantics node's `getBoundingClientRect()`
+ * centre and issues a `page.mouse.click` at that viewport coordinate. A control
+ * below the fold has a rect whose `y` is past the viewport height, so the
+ * click lands on nothing: the control is never pressed and the action silently
+ * does not happen - a form that grew past the fold (the asset register form)
+ * pushed its submit button off-screen and the POST never fired.
+ *
+ * Only an off-screen node is scrolled: calling `scrollIntoView` on a node that
+ * is already visible can re-render an open Flutter dropdown overlay and close
+ * the menu it belongs to.
+ */
+export async function scrollIntoView(
+  page: Page,
+  label: string,
+  exact = false,
+): Promise<void> {
+  await page.evaluate(
+    ({ needle, isExact }) => {
+      const n = needle.trim().toLowerCase();
+      const els = Array.from(document.querySelectorAll('flt-semantics'));
+      let button: Element | null = null;
+      let leaf: Element | null = null;
+      for (const el of els) {
+        const raw = `${el.textContent ?? ''} ${el.getAttribute('aria-label') ?? ''}`
+          .trim()
+          .toLowerCase();
+        if (isExact ? raw !== n : !raw.includes(n)) continue;
+        const r = el.getBoundingClientRect();
+        if (r.width === 0 && r.height === 0) continue;
+        const role = el.getAttribute('role');
+        const hasChild = el.querySelector('flt-semantics') !== null;
+        if (role === 'button') button = el;
+        else if (!hasChild && role !== 'textbox') leaf = el;
+      }
+      const best = button ?? leaf;
+      if (!best) return;
+      const r = best.getBoundingClientRect();
+      const inViewport =
+        r.y >= 0 &&
+        r.y + r.height <= window.innerHeight &&
+        r.x >= 0 &&
+        r.x + r.width <= window.innerWidth;
+      if (!inViewport) best.scrollIntoView({ block: 'center', inline: 'center' });
+    },
+    { needle: label, isExact: exact },
+  );
+}
+
 /** Fill one labelled field and tab out so Flutter's form validation runs. */
+/**
+ * Choose one option of a console select field.
+ *
+ * The SDUI renderer paints a `select` as a Flutter dropdown: clicking the
+ * field's semantics node opens the menu and the option's label is a second
+ * clickable node. Both clicks go through the semantics tree, exactly as a
+ * person's taps would. The field is scrolled into view first, the same way the
+ * submit and row-action clicks are.
+ */
+export async function selectField(page: Page, label: string, option: string): Promise<void> {
+  await scrollIntoView(page, label, false);
+  await page.waitForTimeout(100);
+  await click(page, label, false, 15_000);
+  await page.waitForTimeout(250);
+  await click(page, option, false, 15_000);
+  await page.waitForTimeout(250);
+  logStep(`selected "${option}" for "${label}"`, 'console');
+}
+
 export async function fillField(page: Page, label: string, value: string): Promise<void> {
+  // A field below the fold has a rect past the viewport height, so the
+  // engine's force-click lands on nothing and the typing goes to whichever
+  // field happened to be focused (the form's last visible one). Scroll the
+  // field into view first, the same way scrollIntoView does for a button.
+  await scrollIntoView(page, label, false);
+  await page.waitForTimeout(100);
   await flutterType(page, label, value);
   await page.waitForTimeout(100);
   await page.keyboard.press('Tab');
@@ -174,6 +250,9 @@ export async function submitForm(
   // move. A seed form embedded on the list route redirects back to that same
   // route - there the hash stays put and the painted title is the signal.
   const routeMustMove = beforeHash.replace(/^#/, '').split('?')[0].endsWith('/new');
+  // Scroll the submit control into the viewport first: a click at an
+  // off-screen rect lands on nothing (see scrollIntoView).
+  await scrollIntoView(page, submitLabel, false);
   await click(page, submitLabel, false, 15_000);
   logStep(`submitted "${submitLabel}" (${fields.length} field(s))`, 'console');
   const deadline = Date.now() + redirectTimeoutMs;
@@ -213,6 +292,7 @@ export async function submitExpectingRefusal(
   for (const field of fields) {
     await fillField(page, field.label, field.value);
   }
+  await scrollIntoView(page, submitLabel, false);
   await click(page, submitLabel, false, 15_000);
   const deadline = Date.now() + timeoutMs;
   let text = '';
@@ -258,6 +338,19 @@ export async function rowAction(page: Page, actionLabel: string, rowText: string
           if (r.width === 0 && r.height === 0) continue;
           const role = el.getAttribute('role');
           if (role === 'button' || role === 'link') {
+            // A button below the fold has a rect past the viewport height, so
+            // the mouse click at its centre lands on nothing. Scroll it into
+            // view first, the same way scrollIntoView does for a form button.
+            const inViewport =
+              r.y >= 0 &&
+              r.y + r.height <= window.innerHeight &&
+              r.x >= 0 &&
+              r.x + r.width <= window.innerWidth;
+            if (!inViewport) {
+              (el as HTMLElement).scrollIntoView({ block: 'center', inline: 'center' });
+              const scrolled = (el as HTMLElement).getBoundingClientRect();
+              return { x: scrolled.x + scrolled.width / 2, y: scrolled.y + scrolled.height / 2 };
+            }
             return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
           }
         }
@@ -266,6 +359,9 @@ export async function rowAction(page: Page, actionLabel: string, rowText: string
       { btn: actionLabel, near: rowText },
     );
     if (point) {
+      // If the node was scrolled into view, let the canvas repaint before the
+      // click so the coordinate matches the moved node.
+      await page.waitForTimeout(120);
       await page.mouse.click(point.x, point.y);
       logStep(`row action "${actionLabel}" on "${rowText}"`, 'console');
       return;
