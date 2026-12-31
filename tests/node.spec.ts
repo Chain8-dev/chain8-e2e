@@ -110,12 +110,30 @@ test.describe('Chain8:Node operator journeys', () => {
       await expectInView(page, code);
 
       const node = proxyApi(operator, 'chain8-node');
-      const assets = await node.get<Array<{ asset_id: number; code: string; status: string }>>(
-        '/v1/admin/assets',
-      );
+      const assets = await node.get<
+        Array<{
+          asset_id: number;
+          code: string;
+          status: string;
+          asset_type: string;
+          backing_basis: string;
+          redemption_basis: string;
+          mint_evidence: string;
+          decimals: number;
+        }>
+      >('/v1/admin/assets');
       const row = assets.body.find((a) => a.code === code);
       expect(row, `the registered asset ${code} is in the registry`).toBeTruthy();
       expect(row?.status, 'a newly registered asset starts in draft').toBe('draft');
+      // The asset type's rule profile is what the mechanism reads: the form
+      // defaults to the stablecoin rule and the row carries it.
+      expect(row?.asset_type, 'the registered asset carries its type').toBe('stablecoin');
+      expect(row?.backing_basis, 'the stablecoin type backs at par').toBe('par');
+      expect(row?.redemption_basis, 'the stablecoin type redeems at par').toBe('par');
+      expect(row?.mint_evidence, 'the stablecoin type mints on a fiat posting').toBe(
+        'fiat_posting',
+      );
+      expect(row?.decimals, 'the stablecoin type is a whole-unit denomination').toBe(0);
       logStep(`registered asset ${code} (id ${assetId})`, 'node');
     },
   );
